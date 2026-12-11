@@ -1,0 +1,23 @@
+{
+  "status": "design intents only, pending independent human review",
+  "development": [
+    {"query": "A person strumming an acoustic guitar", "intent": "target", "distractor": "A person holding the same guitar"},
+    {"query": "A red mug of coffee", "intent": "target"},
+    {"query": "A yellow sunflower with a dark center", "intent": "target", "distractor": "The yellow daisy"},
+    {"query": "A person pedaling a bicycle", "intent": "target"},
+    {"query": "A yellow daisy with a golden center", "intent": "target", "distractor": "The sunflower"},
+    {"query": "A piano recital", "intent": "absent", "distractor": "Acoustic guitar playing"},
+    {"query": "A blue ceramic mug", "intent": "absent", "distractor": "The red mug"},
+    {"query": "A satellite in orbit", "intent": "absent"}
+  ],
+  "holdout": [
+    {"query": "A basketball with dark seams", "intent": "target", "distractor": "The orange fruit"},
+    {"query": "An orange fruit with a green leaf", "intent": "target", "distractor": "The basketball"},
+    {"query": "A person watering a plant", "intent": "target"},
+    {"query": "A blue mug with steam rising", "intent": "target"},
+    {"query": "A red mug with a handle", "intent": "absent", "distractor": "The blue mug"},
+    {"query": "A cyclist riding along a path", "intent": "absent"},
+    {"query": "A violinist playing a violin", "intent": "absent", "distractor": "A person holding an open book"},
+    {"query": "A communications satellite in space", "intent": "absent"}
+  ]
+}

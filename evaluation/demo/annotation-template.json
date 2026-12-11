@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "reviewer": null,
+  "review_date": null,
+  "instructions": "Watch the original clips before reviewing any model results. Mark each case present, absent or ambiguous, and label every relevant interval. Review the entire library for that split. Record lookalikes independently. Keep completed files in .visioniq.",
+  "split": null,
+  "cases": [
+    {
+      "query": null,
+      "status": "unreviewed",
+      "relevant_intervals": [],
+      "distractor_intervals": [],
+      "interval_fields": ["clip_id", "start_s", "end_s"],
+      "notes": ""
+    }
+  ]
+}

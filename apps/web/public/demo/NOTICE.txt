@@ -1,0 +1,11 @@
+VisionIQ original animated demo footage and thumbnails
+At the workbench and An afternoon outdoors
+
+The original procedural drawings and videos in this directory are dedicated
+under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source recipe: evaluation/demo/generate.py in the VisionIQ repository.
+The .f32 files are 512-dimensional normalized feature vectors for those
+frames from OpenAI CLIP ViT-B/32. See the repository documentation for
+checkpoint and browser conversion provenance.

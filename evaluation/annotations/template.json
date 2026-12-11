@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "video_id": "sample-001",
+  "time_unit": "seconds_from_playback_start",
+  "annotator": null,
+  "cases": [
+    {"query": "A yellow sunflower", "status": "unreviewed", "relevant_intervals": [], "distractor_intervals": []},
+    {"query": "A person playing acoustic guitar", "status": "unreviewed", "relevant_intervals": [], "distractor_intervals": []},
+    {"query": "Extreme close-up of a human eye", "status": "unreviewed", "relevant_intervals": [], "distractor_intervals": []},
+    {"query": "A collage of human eyes", "status": "unreviewed", "relevant_intervals": [], "distractor_intervals": []},
+    {"query": "A woman wearing a red dress", "status": "unreviewed", "relevant_intervals": [], "distractor_intervals": []},
+    {"query": "An orange autumn leaf", "status": "unreviewed", "relevant_intervals": [], "distractor_intervals": []},
+    {"query": "A couple sitting near the ocean", "status": "unreviewed", "relevant_intervals": [], "distractor_intervals": []}
+  ]
+}
