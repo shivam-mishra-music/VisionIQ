@@ -11,7 +11,7 @@ export type VideoIndex = {
   device: Device;
 };
 
-export async function indexKey(file: File, signal: AbortSignal) {
+export async function indexKey(file: File, signal: AbortSignal, interval = INTERVAL) {
   const chunkSize = 8 * 1024 ** 2;
   const hashes = new Uint8Array(Math.ceil(file.size / chunkSize) * 32);
   for (let offset = 0; offset < file.size; offset += chunkSize) {
@@ -22,7 +22,7 @@ export async function indexKey(file: File, signal: AbortSignal) {
   signal.throwIfAborted();
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", hashes));
   const key = Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return [MODEL, REVISION, VISION_DTYPE, "transformers-4.3.2-rvfc-v1", INTERVAL, file.size, key].join(":");
+  return [MODEL, REVISION, VISION_DTYPE, "transformers-4.3.2-rvfc-v1", interval, file.size, key].join(":");
 }
 
 async function storeRequest<T>(

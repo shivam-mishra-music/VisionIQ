@@ -28,7 +28,9 @@ Start with the same saved RGB fixture and literal query in Python and the worker
 
 Measure three fresh-cache loads and at least 20 warm queries on a fixed clip and device. Report download bytes, model-ready time, indexing throughput, median and p95 warm query latency and available memory observations, naming the measurement method. Count playback time separately. Test cancellation, corrupted or unsupported media, cache eviction/reload and video replacement without stale results. Use the observations to set a supported clip-duration limit and explicit latency budget before release.
 
-## 4. Release the public visual-search demo
+## 4. Design the workspace and prepare the public visual-search demo
+
+The Phase 4 interface provides four static routes for the cinematic homepage, AI Studio, interactive architecture and verified benchmarks. Studio owns the playback timeline and advanced indexing controls. See [Phase 4 validation](PHASE_4_UX.md). Public deployment remains a separate step.
 
 Build a static export with file selection, progress, cancel, results and click-to-seek. Offer a small licensed example for first-time visitors. Record model provenance and test free-tier eligibility and quotas at release.
 

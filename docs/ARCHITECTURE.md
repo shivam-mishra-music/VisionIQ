@@ -22,9 +22,15 @@ CLIP scores the visual content of a still image. A person holding a guitar can r
 
 Use ONNX as the serialized inference graph and Transformers.js for preprocessing and execution through ONNX Runtime Web. Start with CPU/WASM as the portable candidate. Probe WebGPU on HTTPS, request an adapter, then load and run the selected graphs before enabling that path. A browser with an adapter can still reject graph operators or precision choices. On failure retry a validated WASM configuration, then show an actionable local error if that fails. MPS is a separate native Python backend. Browser speed, codec coverage and peak memory need device tests. [Transformers.js WebGPU guide](https://huggingface.co/docs/transformers.js/guides/webgpu)
 
+## Browser routes and resource ownership
+
+The Next.js App Router exports four directory indexes. The root layout owns navigation. Each route owns its content, and the route template handles the visual transition. Standard links preserve history and share the layout during navigation. The homepage owns its CSS perspective scene, pointer and scroll listeners, and optional local film preview. Unmounting the homepage releases that presentation layer.
+
+Only `/studio/` imports the worker client and local-video workspace. Selecting a clip or opening settings does not initialize a model. Searches and indexes reuse a resident worker within Studio. Leaving Studio aborts active work, terminates its worker and revokes local object URLs. Optional IndexedDB indexes can survive leaving the route. The interactive pipeline at `/technology/` describes the computation without executing it. The static tables at `/benchmarks/` reproduce the documented experiments. Trailing slashes allow a static file server to resolve deep links without a rewrite.
+
 ## Instant demo
 
-The original two-clip library ships with a manifest, thumbnails and little-endian float32 reference projections. The browser validates the manifest and ranks the same query against both clips. Original FP32 image vectors and the exported text encoder share the OpenAI CLIP ViT-B/32 projection space. Custom mode keeps independent INT8 visual indexes on device. See [release preparation](RELEASE_PREPARATION.md).
+The original two-clip library ships with a manifest, thumbnails and little-endian float32 reference projections. The browser validates the manifest and ranks the same query against both clips. Original FP32 image vectors and the exported text encoder share the OpenAI CLIP ViT-B/32 projection space. Custom mode keeps independent INT8 visual indexes on device. The workspace presents the same ranked intervals through source-specific timeline markers. A custom sampling interval is part of the index identity and determines the gap rule for interval grouping. See [Phase 4 frontend validation](PHASE_4_UX.md) and [release preparation](RELEASE_PREPARATION.md).
 
 ## Local cache and limits
 

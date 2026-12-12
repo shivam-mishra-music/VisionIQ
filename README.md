@@ -2,7 +2,7 @@
 
 VisionIQ is a privacy-first video search engine under development. VisionIQ has a local Python reference and a browser-based prototype. A visitor can search the original demo library or select a local video, type “a person playing guitar”, and get ranked intervals with timestamps, thumbnails and cosine similarity scores. The public site will work without an account. Visual queries come first. Finding an exact spoken sentence requires a later speech index.
 
-**Project status — Phase 3, browser inference and static deployment feasibility.** The local browser app runs CLIP ViT-B/32 in a worker. Public release is tracked separately in the roadmap.
+**Project status — Phase 4, frontend and workspace.** The local static app runs CLIP ViT-B/32 in a browser worker. Public deployment remains a separate release step.
 
 ## Run the browser prototype
 
@@ -14,7 +14,7 @@ npm ci
 NEXT_TELEMETRY_DISABLED=1 npm run dev
 ```
 
-Open `http://localhost:3000` and search the instant demo with a description such as “a person strumming an acoustic guitar”. The two original clips are pre-indexed. First search loads about 256 MB of FP32 CLIP text assets and the 27 MB runtime. Use **Local video analysis** to choose and index a video with the separate INT8 vision encoder. Thumbnail results seek and play matching intervals. Opt-in IndexedDB keeps custom indexes on this browser.
+Open `http://localhost:3000/studio/` and search the instant demo with a description such as “a person strumming an acoustic guitar”. The two original clips are pre-indexed. First search loads about 256 MB of FP32 CLIP text assets and the 27 MB runtime. Use **Local video analysis** to choose and index a video with the separate INT8 vision encoder. Thumbnail results and timeline markers jump to the best sampled frame and play through the interval end. Advanced settings include sampling frequency, backend selection, and opt-in IndexedDB. See the [Phase 4 workspace guide](docs/PHASE_4_UX.md).
 
 ```sh
 npm test
@@ -23,7 +23,7 @@ NEXT_TELEMETRY_DISABLED=1 npm run build
 python3 -m http.server 8000 --directory out
 ```
 
-The last command serves the static export for local verification. Chrome validated both WASM and WebGPU on the sample. WASM is the current default. Safari coverage and labeled retrieval accuracy remain open. See [release preparation](docs/RELEASE_PREPARATION.md) for the precision decision, original demo corpus and open release checks.
+The homepage at `/` introduces Studio with an interactive spatial film sequence. Open `/technology/` to trace the retrieval pipeline and `/benchmarks/` for the measured comparisons. Reduced-motion preferences disable entrances, floating, pointer depth, and smooth scrolling. The last command serves the static export for local verification. Chrome validated both WASM and WebGPU on the sample. WASM is the current default. Safari coverage and labeled retrieval accuracy remain open. See [release preparation](docs/RELEASE_PREPARATION.md) for the precision decision, original demo corpus and open release checks.
 
 ## Run the Python reference locally
 

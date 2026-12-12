@@ -4,6 +4,7 @@ import { mkdir, readFile, stat, writeFile, readdir } from "node:fs/promises";
 import http from "node:http";
 import { basename, extname, resolve, sep } from "node:path";
 import { chromium } from "playwright-core";
+import { MODEL, REVISION } from "../src/protocol.ts";
 import { cosineScores, rankFrames, rankSegments } from "../src/retrieval.ts";
 
 const [video, referencePath, destination, device = "wasm", fixtures] = process.argv.slice(2);
@@ -11,13 +12,17 @@ assert(video && referencePath && destination, "Usage: browser.mjs VIDEO PHASE2_J
 const reference = JSON.parse(await readFile(referencePath, "utf8"));
 const queries = Object.keys(reference.queries);
 const root = resolve("out");
+const mirror = process.env.VISIONIQ_MODEL_MIRROR && resolve(process.env.VISIONIQ_MODEL_MIRROR);
+const modelPrefix = `/${MODEL}/resolve/${REVISION}/`;
 await mkdir(destination, { recursive: true, mode: 0o700 });
-const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".txt": "text/plain" };
+const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".txt": "text/plain", ".json": "application/json", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2" };
 const server = http.createServer(async (request, response) => {
   try {
-    const path = resolve(root, "." + new URL(request.url, "http://localhost").pathname);
-    const file = path === root ? resolve(root, "index.html") : path;
-    if (!file.startsWith(root + sep)) throw new Error("outside export");
+    const pathname = new URL(request.url, "http://localhost").pathname;
+    const base = mirror && pathname.startsWith(modelPrefix) ? mirror : root;
+    const relative = base === mirror ? pathname.slice(modelPrefix.length) : `.${pathname}`;
+    const file = resolve(base, relative.endsWith("/") ? relative + "index.html" : relative);
+    if (!file.startsWith(base + sep)) throw new Error("outside export");
     const info = await stat(file);
     if (!info.isFile()) throw new Error("missing");
     response.writeHead(200, { "Content-Type": mime[extname(file)] || "application/octet-stream", "Content-Length": info.size });
@@ -49,9 +54,13 @@ try {
     if (message.type() === "error" || message.type() === "warning") messages.push(message.text());
   });
   const url = `http://127.0.0.1:${server.address().port}`;
-  await page.addInitScript(() => {
+  await page.addInitScript((useMirror) => {
     const NativeWorker = window.Worker;
-    window.probe = { results: [], samples: [], loaded: {}, workers: [] };
+    window.probe = { results: [], samples: [], loaded: {}, workers: [], progress: [] };
+    new MutationObserver(() => {
+      const label = document.querySelector(".progress-line span")?.textContent;
+      if (label && window.probe.progress.at(-1) !== label) window.probe.progress.push(label);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
     window.Worker = class extends NativeWorker {
       constructor(...args) {
         super(...args);
@@ -63,6 +72,9 @@ try {
           }
         });
       }
+      postMessage(message, ...args) {
+        super.postMessage(message.type === "load" && useMirror ? { ...message, localModelMirror: true } : message, ...args);
+      }
     };
     const callback = HTMLVideoElement.prototype.requestVideoFrameCallback;
     HTMLVideoElement.prototype.requestVideoFrameCallback = function (handler) {
@@ -71,17 +83,19 @@ try {
         handler(time, metadata);
       });
     };
-  });
-  await page.goto(url);
+  }, Boolean(mirror));
+  await page.goto(url + "/studio/");
   const adapter = await page.evaluate(async () => {
     const gpu = await navigator.gpu?.requestAdapter().catch(() => null);
     return gpu ? { vendor: gpu.info.vendor, architecture: gpu.info.architecture, fallback: gpu.info.isFallbackAdapter } : null;
   });
   const setup = async () => {
-    await page.goto(url);
-    await page.getByRole("button", { name: "Local video analysis" }).click();
+    await page.goto(url + "/studio/");
+    await page.getByRole("button", { name: "Local video analysis", exact: true }).click();
+    await page.getByText("Advanced settings", { exact: true }).click();
     await page.getByLabel("Inference backend").selectOption(device);
     await page.getByLabel("Remember the index on this browser").check();
+    await page.getByText("Advanced settings", { exact: true }).click();
     await page.getByLabel("Local video").setInputFiles(video);
   };
   const startIndex = async () => {
@@ -118,6 +132,9 @@ try {
   const matrix = Float32Array.from(initial.results.flatMap((reply) => reply.vectors || []));
   assert.equal(matrix.length, cold.frames * 512);
   assert.equal(times.length, cold.frames);
+  const progress = await page.evaluate(() => window.probe.progress);
+  assert(progress.some((label) => label.endsWith("MB")), "Expected model loading progress.");
+  assert(progress.some((label) => label.includes("samples")), "Expected indexing progress.");
   const results = {};
   for (const query of [...queries, ...queries.slice(0, 7)]) {
     const response = await runQuery(query);
@@ -130,7 +147,14 @@ try {
   }
   assert(await page.getByRole("list", { name: "Ranked intervals" }).getByRole("button").count() > 0);
   await page.getByRole("list", { name: "Ranked intervals" }).getByRole("button").first().click();
-  await page.waitForFunction(() => document.querySelector("video").currentTime > 0);
+  await page.waitForFunction((peak) => {
+    const video = document.querySelector("video");
+    return video && !video.seeking && Math.abs(video.currentTime - peak) < 0.5;
+  }, results[queries.slice(0, 7).at(-1)].groupHits[0].peakTime);
+  assert(await page.getByRole("button", { name: /^Play match/ }).count() > 0);
+  await page.getByRole("slider", { name: "Seek video" }).focus();
+  await page.keyboard.press("Home");
+  await page.waitForFunction(() => Number(document.querySelector('input[type="range"]').value) < 1);
   const matched = [];
   if (fixtures) {
     for (const file of (await readdir(fixtures)).filter((name) => name.endsWith(".png")).sort()) {
@@ -163,16 +187,35 @@ try {
   const warm = await startIndex();
   assert(warm.cacheHit && warm.decodeMs === 0 && warm.embeddingMs === 0);
   const cachedQuery = await runQuery(queries[0]);
+  await page.getByText("Advanced settings", { exact: true }).click();
   await page.getByRole("button", { name: "Clear saved indexes" }).click();
-  await page.getByRole("status").getByText("Saved indexes cleared.").waitFor();
+  await page.getByText("Advanced settings", { exact: true }).click();
+  await page.getByText("Saved indexes cleared.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Index video" }).click();
+  await page.getByText("Indexing video on this device.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("status").getByText("Cancelled.", { exact: false }).waitFor();
+  await page.getByText("Cancelled.", { exact: false }).waitFor();
+  assert.equal(await page.locator("progress").count(), 0);
+  await page.getByText("Advanced settings", { exact: true }).click();
+  await page.getByLabel("Sampling interval").selectOption("2");
+  await page.getByText("Advanced settings", { exact: true }).click();
+  await page.getByLabel("Local video").setInputFiles(resolve("out/demo/park.mp4"));
+  assert.equal(await page.getByRole("list", { name: "Ranked intervals" }).count(), 0);
+  const replacement = await startIndex();
+  assert.equal(replacement.frames, 9);
+  assert.equal(replacement.cacheHit, false);
+  // Change the interval on the same file to confirm that cache keys cannot be shared.
+  await page.getByText("Advanced settings", { exact: true }).click();
+  await page.getByLabel("Sampling interval").selectOption("5");
+  await page.getByText("Advanced settings", { exact: true }).click();
+  const resampled = await startIndex();
+  assert.equal(resampled.frames, 4);
+  assert.equal(resampled.cacheHit, false);
   await page.getByLabel("Local video").setInputFiles({ name: "broken.mp4", mimeType: "video/mp4", buffer: Buffer.from("invalid media") });
   await page.getByRole("button", { name: "Index video" }).click();
   await page.locator('section [role="alert"]').waitFor();
   assert.equal(await page.getByRole("list", { name: "Ranked intervals" }).count(), 0);
-  const report = { browser: browser.version(), adapter, requested: device, cold, warm, cachedQuery, times, loaded: initial.loaded, results, matrix: [...matrix], matched, coldRequests, requests, messages };
+  const report = { browser: browser.version(), adapter, requested: device, cold, warm, cachedQuery, replacement, resampled, progress, times, loaded: initial.loaded, results, matrix: [...matrix], matched, coldRequests, requests, messages };
   await writeFile(resolve(destination, `${device}.json`), JSON.stringify(report));
   console.log("Warm", warm, "cached query", cachedQuery.latency, "matched frames", matched.length);
   const unexpected = requests.filter(({ host, method }) => (
