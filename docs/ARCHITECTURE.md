@@ -24,7 +24,7 @@ Use ONNX as the serialized inference graph and Transformers.js for preprocessing
 
 ## Browser routes and resource ownership
 
-The Next.js App Router exports four directory indexes. The root layout owns navigation. Each route owns its content, and the route template handles the visual transition. Standard links preserve history and share the layout during navigation. The homepage owns its CSS perspective scene, pointer and scroll listeners, and optional local film preview. Unmounting the homepage releases that presentation layer.
+The Next.js App Router exports four directory indexes. The root layout owns navigation. Each route owns its content, and the route template handles the visual transition. Standard links preserve history and share the layout during navigation. The homepage lazily starts a single Three.js WebGL2 scene with GSAP ScrollTrigger, HTML chapter links and a static reading path for reduced motion or unavailable graphics. Unmounting stops the animation loop, unloads gallery videos, disposes textures and geometry, and releases the WebGL context. The [cinematic storyboard](CINEMATIC_HOME.md) describes its resource boundaries.
 
 Only `/studio/` imports the worker client and local-video workspace. Selecting a clip or opening settings does not initialize a model. Searches and indexes reuse a resident worker within Studio. Leaving Studio aborts active work, terminates its worker and revokes local object URLs. Optional IndexedDB indexes can survive leaving the route. The interactive pipeline at `/technology/` describes the computation without executing it. The static tables at `/benchmarks/` reproduce the documented experiments. Trailing slashes allow a static file server to resolve deep links without a rewrite.
 

@@ -45,7 +45,9 @@ next-env.d.ts
 *.tsbuildinfo
 apps/web/public/runtime/
 
-# The only tracked video sources are the original, reproducible demo clips.
+# Original public demo clips and procedural gallery loops only.
+!apps/web/public/artwork/transit.mp4
+!apps/web/public/artwork/aurora.mp4
 !apps/web/public/demo/workbench.mp4
 !apps/web/public/demo/park.mp4
 *.f32

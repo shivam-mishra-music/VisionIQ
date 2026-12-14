@@ -51,6 +51,107 @@ async function rss(cdp) {
     .trim().split(/\s+/).reduce((total, value) => total + Number(value) / 1024, 0);
 }
 
+async function checkFirstPaint(context) {
+  const page = await context.newPage();
+  let resume;
+  const scripts = new Promise(resolve => { resume = resolve; });
+  try {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route("**/*.js", async route => {
+      await scripts;
+      await route.continue();
+    });
+    await page.goto(origin, { waitUntil: "commit" });
+    const gallery = page.locator("#gallery");
+    await gallery.waitFor();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector("#gallery")).display === "grid");
+    assert.doesNotMatch(await gallery.evaluate(el => getComputedStyle(el).backgroundImage), /url\(/);
+    assert.equal(await page.locator(".theater canvas").count(), 0);
+    resume();
+    await page.locator(".theater canvas[data-painted]").waitFor();
+    assert.equal(await gallery.evaluate(el => getComputedStyle(el).backgroundImage), "none");
+  } finally {
+    resume();
+    await page.close();
+  }
+}
+
+async function reviewScene(page) {
+  const capture = async name => {
+    if (process.env.VISIONIQ_SCREENSHOTS) {
+      await page.screenshot({ path: resolve(process.env.VISIONIQ_SCREENSHOTS, name+".jpg"), quality:89 });
+    }
+  };
+  const canvas = page.locator(".theater canvas");
+  await canvas.evaluate(el => {
+    window.galleryContext = el.getContext("webgl2");
+  });
+  await page.waitForFunction(() => window.draws > 20);
+  await page.mouse.move(1150,290);
+  await page.waitForTimeout(300);
+  const timing = await page.evaluate(() => new Promise(resolve => {
+    const intervals = [];
+    let previous;
+    function sample(time) {
+      if (previous) intervals.push(time-previous);
+      previous=time;
+      if (intervals.length < 60) requestAnimationFrame(sample);
+      else {
+        intervals.sort((a,b)=>a-b);
+        resolve({medianMs:intervals[30],p95Ms:intervals[56],maxMs:intervals[59]});
+      }
+    }
+    requestAnimationFrame(sample);
+  }));
+  await page.getByRole("button",{name:"Pause ambient motion"}).click();
+  await page.waitForTimeout(200);
+  const stopped = await page.evaluate(() => window.draws);
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => window.draws),stopped);
+  await page.getByRole("button",{name:"Resume ambient motion"}).click();
+  await page.waitForFunction(n=>window.draws>n,stopped);
+  timing.scroll = await page.evaluate(() => new Promise(resolve => {
+    let lastTime, lastDraws = window.draws;
+    const intervals = [];
+    let frame = 0;
+    function scrub(time) {
+      if (window.draws > lastDraws) {
+        if (lastTime) intervals.push(time-lastTime);
+        lastTime = time;
+        lastDraws = window.draws;
+      }
+      scrollTo({top:innerHeight * frame/30,behavior:"instant"});
+      if (frame++ < 120) requestAnimationFrame(scrub);
+      else {
+        intervals.sort((a,b) => a-b);
+        resolve({intervals:intervals.length,medianMs:intervals[Math.floor(intervals.length*.5)],p95Ms:intervals[Math.floor(intervals.length*.95)]});
+      }
+    }
+    requestAnimationFrame(scrub);
+  }));
+  assert(timing.scroll.intervals > 0);
+  if (process.env.VISIONIQ_SCREENSHOTS) {
+    for (const offset of [.52,1.45,2.72]) {
+      await page.evaluate(p=>scrollTo({top:innerHeight*p,behavior:"instant"}),offset);
+      await page.waitForTimeout(220);
+      await capture("transition-"+offset);
+    }
+  }
+  for(const [width,height] of [[1440,900],[390,844]]) {
+    await page.setViewportSize({width,height});
+    for(const [i,id] of ["gallery","frames","space","query","enter"].entries()) {
+      await page.evaluate(id=>document.getElementById(id).scrollIntoView({behavior:"instant"}), id);
+      await page.waitForTimeout(420);
+      await capture(id+"-"+width);
+      assert.equal(await canvas.count(),1);
+      assert.equal(await page.locator(".scene-nav [aria-current]").getAttribute("href"),"#"+id);
+    }
+  }
+  await page.setViewportSize({width:1440,height:950});
+  await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+  return timing;
+}
+
 async function run(device, dtype) {
   const browser = await chromium.launch({
     executablePath: process.env.VISIONIQ_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -63,7 +164,8 @@ async function run(device, dtype) {
     const page = await context.newPage();
     const observed = [];
     const errors = [];
-    page.on("console", (entry) => { if (entry.type() === "error") errors.push(entry.text()); });
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", (entry) => { if (entry.type() === "error") { errors.push(entry.text()); console.error(entry.text()); } });
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url());
       observed.push({ host: url.host, pathname: url.pathname, method: route.request().method() });
@@ -92,7 +194,8 @@ async function run(device, dtype) {
       };
     }, dtype);
     const layoutSizes = [[1440, 950], [768, 1024], [390, 844], [320, 740]];
-    const destinations = [["/", "Search beyond the frame."], ["/technology/", "Inside the engine."], ["/benchmarks/", "Benchmarks."], ["/studio/", "AI Studio."]];
+    const destinations = [["/", "See beyond the frame."], ["/technology/", "Inside the engine."], ["/benchmarks/", "Benchmarks."], ["/studio/", "AI Studio."]];
+    await checkFirstPaint(context);
     await page.emulateMedia({ reducedMotion: "reduce" });
     for (const [path, heading] of destinations) {
       const direct = await page.goto(origin + path);
@@ -123,51 +226,44 @@ async function run(device, dtype) {
     }
     await page.setViewportSize({ width: 1440, height: 950 });
     await page.getByRole("link", { name: "VisionIQ home" }).click();
-    await page.locator(".camera-rig").waitFor();
-    assert.equal(await page.locator(".camera-rig").evaluate(el => getComputedStyle(el).transform), "none");
-    await page.getByRole("button", { name: "Next still" }).click();
-    assert.equal(await page.locator('.film-plane[data-layer="0"] .film-title').innerText(), "Tideline");
-    assert.match(await page.locator('.stage-atmosphere [data-lit="true"]').evaluate(el => getComputedStyle(el).backgroundImage), /tideline/);
-    assert.equal(await page.locator('.stage-atmosphere [data-lit="true"]').evaluate(el => getComputedStyle(el).transitionDuration), "0s");
-    await page.getByRole("button", { name: "Previous still" }).click();
-    await page.getByRole("button", { name: "Previous still" }).click();
-    await page.getByRole("button", { name: "Play clip" }).click();
-    await page.waitForFunction(() => document.querySelector(".film-plane video")?.currentTime > 0);
-    await page.getByRole("button", { name: "Pause clip" }).click();
+    await page.locator(".experience").waitFor();
+    assert.equal(await page.locator(".experience canvas").count(),0);
     await page.evaluate(() => { window.navigationSentinel = true; });
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.locator("[data-depth-stage]").hover({ position: { x: 64, y: 78 } });
-    await page.waitForFunction(() => Math.abs(parseFloat(document.querySelector("[data-depth-stage]").style.getPropertyValue("--yaw"))) > 1);
-    // Exercise a full selection transition and camera recenter. Frame intervals measure
-    // main-thread scheduling in this browser, not GPU render time.
-    const frameWindow = page.evaluate(() => new Promise(resolve => {
-      const gaps = [];
-      let first, previous;
-      const sample = time => {
-        first ??= time;
-        if (previous !== undefined) gaps.push(time - previous);
-        previous = time;
-        if (time - first < 1200) requestAnimationFrame(sample);
-        else {
-          gaps.sort((a,b) => a-b);
-          resolve({ frames: gaps.length, medianMs: gaps[Math.floor(gaps.length * .5)], p95Ms: gaps[Math.floor(gaps.length * .95)] });
-        }
+    await page.evaluate(() => {
+      // Count actual WebGL submissions independently of animation callbacks.
+      window.draws = 0;
+      const gl = WebGL2RenderingContext.prototype;
+      const submit = gl.drawElements;
+      gl.drawElements = function(...args) {
+        window.draws++;
+        return submit.apply(this,args);
       };
-      requestAnimationFrame(sample);
-    }));
-    const nextFrame = page.getByRole("button", {name: "Next still"});
-    await nextFrame.click();
-    await nextFrame.click();
-    const timing = await frameWindow;
-    await page.waitForFunction(() => document.querySelector("[data-depth-stage]").style.getPropertyValue("--yaw") === "0.000deg");
-    assert.equal(await page.locator('.film-plane[data-layer="0"] .film-title').innerText(), "Tideline");
-    assert.match(await page.locator('.stage-atmosphere [data-lit="true"]').evaluate(el => getComputedStyle(el).backgroundImage), /tideline/);
-    if (process.env.VISIONIQ_SCREENSHOTS) {
-      await page.screenshot({path:resolve(process.env.VISIONIQ_SCREENSHOTS, "home-tideline-1440.png")});
-    }
-    await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));
-    await page.waitForFunction(() => parseFloat(document.querySelector("[data-camera]").style.getPropertyValue("--travel")) > 0.1);
+    });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.locator("[data-live] canvas").waitFor({ timeout:10000 });
+    await page.waitForFunction(() => document.fonts.status === "loaded");
+    const timing = await reviewScene(page);
+    assert(observed.some(r=>r.pathname === "/artwork/transit.mp4"));
+    assert(observed.some(r=>r.pathname === "/artwork/aurora.mp4"));
+    const fallback = await context.newPage();
+    try {
+      await fallback.addInitScript(() => {
+        const native = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(kind,...args) {
+          return kind === "webgl2" ? null : native.call(this, kind, ...args);
+        };
+      });
+      await fallback.emulateMedia({ reducedMotion:"no-preference" });
+      await fallback.goto(origin,{waitUntil:"networkidle"});
+      assert.equal(await fallback.locator(".theater canvas").count(),0);
+      assert.match(await fallback.locator("#gallery").evaluate(el=>getComputedStyle(el).backgroundImage), /blue-hour\.webp/);
+      assert.equal(await fallback.locator(".chapter").count(),5);
+      await fallback.locator(".intro .launch").click();
+      await fallback.locator("#workspace").waitFor();
+    } finally { await fallback.close(); }
+    assert.deepEqual(errors,[]);
     await page.getByRole("link", { name: "Technology", exact:true }).click();
+    await page.waitForFunction(()=>window.galleryContext.isContextLost());
     await page.getByRole("button", { name: /Text encoder/ }).click();
     await page.locator("#node-detail h2").filter({hasText:"Text encoder"}).waitFor();
     await page.getByRole("link", { name: "Benchmarks", exact:true }).click();
@@ -178,7 +274,7 @@ async function run(device, dtype) {
     await page.getByRole("heading", { name:"Benchmarks." }).waitFor();
     await page.getByRole("link", { name:"Launch Studio" }).click();
     await page.locator("#workspace").waitFor();
-    assert.equal(await page.locator("[data-camera]").count(), 0);
+    assert.equal(await page.locator(".theater canvas").count(), 0);
     assert.equal(await page.evaluate(() => window.navigationSentinel), true, "Links and history should navigate without a document reload");
     assert(!observed.some(request => request.pathname.includes("/onnx/") || request.pathname.includes("/runtime/")));
     assert.equal(await page.evaluate(() => window.bench.calls.length), 0);
@@ -248,7 +344,7 @@ async function run(device, dtype) {
       loadMs: first.load.loadMs, firstQueryMs: first.metric.latency, firstResultMs: ready,
       baselineMiB: before, peakMiB: Math.max(await rss(cdp), peak), progress: info.loaded,
       latencies, vectors, heartbeats: first.heartbeats, observed, errors, layoutWidths: layoutSizes.map(([width]) => width),
-      reducedMotion: "passed", scrollCamera: "passed", routes: destinations.map(([path]) => path), history: "passed", pointerDepth: "passed", heroFrameWindow: timing,
+      reducedMotion: "passed", scrollCamera: "passed", routes: destinations.map(([path]) => path), history: "passed", pauseAndDisposal: "passed", heroFrameWindow: timing,
     };
     await page.getByRole("button", { name: "Local video analysis" }).click();
     await page.getByLabel("Local video").setInputFiles({

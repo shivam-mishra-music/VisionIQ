@@ -23,7 +23,7 @@ NEXT_TELEMETRY_DISABLED=1 npm run build
 python3 -m http.server 8000 --directory out
 ```
 
-The homepage at `/` introduces Studio with an interactive spatial film sequence. Open `/technology/` to trace the retrieval pipeline and `/benchmarks/` for the measured comparisons. Reduced-motion preferences disable entrances, floating, pointer depth, and smooth scrolling. The last command serves the static export for local verification. Chrome validated both WASM and WebGPU on the sample. WASM is the current default. Safari coverage and labeled retrieval accuracy remain open. See [release preparation](docs/RELEASE_PREPARATION.md) for the precision decision, original demo corpus and open release checks.
+The homepage at `/` introduces Studio through five scroll-driven chapters in a [Three.js gallery](docs/CINEMATIC_HOME.md). Use the chapter links to jump or the pause button to stop ambient motion. Open `/technology/` to trace the retrieval pipeline and `/benchmarks/` for the measured comparisons. Reduced-motion preferences disable entrances, floating, pointer depth, and smooth scrolling. The last command serves the static export for local verification. Chrome validated both WASM and WebGPU on the sample. WASM is the current default. Safari coverage and labeled retrieval accuracy remain open. See [release preparation](docs/RELEASE_PREPARATION.md) for the precision decision, original demo corpus and open release checks.
 
 ## Run the Python reference locally
 
